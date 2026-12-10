@@ -19,6 +19,11 @@ function findUp(start, child) {
   return null;
 }
 
+function sudoMode() {
+  const mode = (process.env.SUDO_MODE || vscode.workspace.getConfiguration('sudo').get('mode', 'python') || 'python').toLowerCase().trim();
+  return mode === 'c' ? 'c' : 'python';
+}
+
 function pythonCommand(context) {
   const configured = vscode.workspace.getConfiguration('sudo').get('pythonPath', '').trim();
   const explicit = configured || process.env.SUDO_PYTHON;
@@ -44,6 +49,7 @@ function gccCommand(context) {
   }
   return 'gcc';
 }
+
 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -120,15 +126,15 @@ function markdownToHtml(markdown) {
 }
 
 function resultHtml(result) {
-  if (!result) return '<p class="muted">Cliquez sur « Exécuter les tests ».</p>';
-  if (result.error) return `<div class="error"><strong>Erreur d’exécution</strong><pre>${escapeHtml(result.error)}</pre></div>`;
+  if (!result) return '<p class="muted">Cliquez sur « Exécuter les tests » pour valider votre solution.</p>';
+  if (result.error) return `<div class="error"><strong>Erreur d'exécution</strong><pre>${escapeHtml(result.error)}</pre></div>`;
   const tests = result.tests.map((test) => {
-    const icon = test.status === 'passed' ? '✓' : '✗';
+    const icon = test.status === 'passed' ? '?' : '?';
     const detail = test.message ? `<div class="detail">${escapeHtml(test.message)}</div>` : '';
     return `<li class="${test.status}"><span>${icon}</span><div><strong>${escapeHtml(test.name)}</strong>${detail}</div></li>`;
   }).join('');
   const complete = result.failed === 0;
-  return `<div class="score ${complete ? 'success' : ''}">${result.passed} / ${result.passed + result.failed} tests réussis</div><ul class="tests">${tests}</ul>`;
+  return `<div class="score ${complete ? 'success' : ''}">${result.passed} / ${result.passed + result.failed} tests r?ussis</div><ul class="tests">${tests}</ul>`;
 }
 
 function webviewHtml(webview, statement, result, mermaidUri) {
@@ -151,10 +157,10 @@ button:hover{background:var(--vscode-button-hoverBackground)} button.secondary{b
 .tests{list-style:none;padding:0}.tests li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--vscode-panel-border)}
 .passed>span{color:var(--vscode-testing-iconPassed)}.failed>span{color:var(--vscode-testing-iconFailed)}.detail,.muted{opacity:.8}.error{border-left:3px solid var(--vscode-testing-iconFailed);padding-left:10px}
 </style></head><body>
-<div class="actions"><button id="run">▶ Exécuter les tests</button><button id="choose" class="secondary">Changer d’exercice</button><button id="folder" class="secondary">Ouvrir un autre cours</button><button id="reset" class="secondary">Recommencer</button></div>
+<div class="actions"><button id="run">▶ Exécuter les tests</button><button id="choose" class="secondary">Changer d'exercice</button></div>
 <main>${markdownToHtml(statement)}</main>
 <h2>Résultats</h2><section>${resultHtml(result)}</section>
-<script nonce="${nonce}">const vscode=acquireVsCodeApi();document.getElementById('run').addEventListener('click',()=>vscode.postMessage({command:'run'}));document.getElementById('choose').addEventListener('click',()=>vscode.postMessage({command:'choose'}));document.getElementById('folder').addEventListener('click',()=>vscode.postMessage({command:'folder'}));document.getElementById('reset').addEventListener('click',()=>vscode.postMessage({command:'reset'}));</script>
+<script nonce="${nonce}">const vscode=acquireVsCodeApi();document.getElementById('run').addEventListener('click',()=>vscode.postMessage({command:'run'}));document.getElementById('choose').addEventListener('click',()=>vscode.postMessage({command:'choose'}));</script>
 <script nonce="${nonce}" src="${mermaidUri}"></script>
 <script nonce="${nonce}">
 if(globalThis.mermaid){
@@ -169,6 +175,42 @@ if(globalThis.mermaid){
 }
 </script>
 </body></html>`;
+}
+
+async function openExercise(context, exercise) {
+  if (!exercise) return chooseExercise(context);
+  const mode = sudoMode();
+  const { directory, config, root, relativePath } = exercise;
+  if (config.language !== mode) {
+    const label = mode === 'c' ? 'C' : 'Python';
+    throw new Error(`Cette version de SUDO prend en charge les exercices ${label} uniquement (re?u : ${config.language}).`);
+  }
+  const statementFile = config.statement ? path.join(directory, config.statement) : null;
+  const starterFile = path.join(directory, config.starter);
+  if (!statementFile || !fs.existsSync(statementFile) || !fs.existsSync(starterFile)) {
+    throw new Error(`Fichiers manquants pour l'exercice ? ${config.title} ?.`);
+  }
+  const statement = fs.readFileSync(statementFile, 'utf8');
+
+  const studentDirectory = path.join(root, 'MesSolutions', relativePath);
+  fs.mkdirSync(studentDirectory, { recursive: true });
+  const defaultSolution = mode === 'c' ? 'solution.c' : 'solution.py';
+  const solutionName = config.solution || defaultSolution;
+  const solution = path.join(studentDirectory, solutionName);
+  try {
+    fs.copyFileSync(starterFile, solution, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+
+  const document = await vscode.workspace.openTextDocument(solution);
+  await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });
+  current = { ...exercise, statement, solution };
+  await showPanel(context);
+  statusItem.command = 'sudo.chooseExercise';
+  statusItem.text = `$(beaker) SUDO : ${config.title}`;
+  statusItem.tooltip = relativePath;
+  statusItem.show();
 }
 
 async function showPanel(context, result = null) {
@@ -197,40 +239,18 @@ async function showPanel(context, result = null) {
   panel.reveal(vscode.ViewColumn.Two, true);
 }
 
-async function openExercise(context, exercise) {
-  if (!exercise) return chooseExercise(context);
-  const { directory, config, root, relativePath } = exercise;
-  const statementFile = path.join(directory, config.statement);
-  const starterFile = path.join(directory, config.starter);
-  if (!fs.existsSync(statementFile) || !fs.existsSync(starterFile)) {
-    throw new Error(`Fichiers manquants pour l’exercice « ${config.title} ».`);
-  }
-  const statement = fs.readFileSync(statementFile, 'utf8');
-  const studentDirectory = path.join(root, 'MesSolutions', relativePath);
-  fs.mkdirSync(studentDirectory, { recursive: true });
-  const solution = path.join(studentDirectory, config.solution || 'solution.py');
-  if (!fs.existsSync(solution)) fs.copyFileSync(starterFile, solution);
-
-  current = { ...exercise, statement, solution };
-  const document = await vscode.workspace.openTextDocument(solution);
-  await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });
-  await showPanel(context);
-  statusItem.command = 'sudo.chooseExercise';
-  statusItem.text = `$(beaker) SUDO : ${config.title}`;
-  statusItem.tooltip = relativePath;
-  statusItem.show();
-}
-
 function scanExercises(root) {
+  const mode = sudoMode();
   const found = [];
-  const pending = [{ directory: root, depth: 0 }];
+  const pending = [{ directory: root, depth: 0, insideExercise: false }];
   while (pending.length) {
-    const { directory, depth } = pending.pop();
+    const { directory, depth, insideExercise } = pending.pop();
     const configFile = path.join(directory, 'exercise.json');
-    if (fs.existsSync(configFile)) {
+    const hasConfig = fs.existsSync(configFile);
+    if (hasConfig) {
       try {
         const config = readJson(configFile);
-        if (config.title && config.language && config.statement && config.starter && config.tests) {
+        if (!insideExercise && depth <= 6 && config.title && config.language === mode && config.statement && config.starter && config.tests) {
           found.push({
             id: String(config.id || path.basename(directory)),
             directory,
@@ -242,9 +262,7 @@ function scanExercises(root) {
       } catch (error) {
         console.warn(`SUDO : exercise.json invalide dans ${directory}`, error);
       }
-      continue;
     }
-    if (depth >= 6) continue;
     let entries = [];
     try {
       entries = fs.readdirSync(directory, { withFileTypes: true });
@@ -252,8 +270,9 @@ function scanExercises(root) {
       continue;
     }
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === 'MesSolutions') continue;
-      pending.push({ directory: path.join(directory, entry.name), depth: depth + 1 });
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith('.') || entry.name === 'MesSolutions') continue;
+      pending.push({ directory: path.join(directory, entry.name), depth: depth + 1, insideExercise: insideExercise || hasConfig });
     }
   }
   return found;
@@ -261,8 +280,15 @@ function scanExercises(root) {
 
 function availableExercises() {
   const unique = new Map();
+  const fileKey = (file) => {
+    const resolved = path.resolve(file);
+    return path.sep === '\\' ? resolved.toLowerCase() : resolved;
+  };
   for (const folder of vscode.workspace.workspaceFolders || []) {
-    for (const exercise of scanExercises(folder.uri.fsPath)) unique.set(exercise.directory, exercise);
+    for (const exercise of scanExercises(folder.uri.fsPath)) {
+      const key = fileKey(path.join(exercise.directory, 'exercise.json'));
+      if (!unique.has(key)) unique.set(key, exercise);
+    }
   }
   return [...unique.values()].sort((left, right) =>
     left.relativePath.localeCompare(right.relativePath, 'fr') ||
@@ -276,16 +302,20 @@ async function openExercisesFolder() {
     canSelectFolders: true,
     canSelectMany: false,
     openLabel: 'Ouvrir les exercices',
-    title: 'SUDO · Choisir le dossier Exercises ou un dossier de cours'
+    title: 'SUDO : choisir le dossier Exercises ou un dossier de cours'
   });
-  if (selected?.[0]) await vscode.commands.executeCommand('vscode.openFolder', selected[0], false);
+  if (selected?.[0]) {
+    await vscode.commands.executeCommand('vscode.openFolder', selected[0], false);
+  }
 }
 
 async function chooseExercise(context) {
+  const mode = sudoMode();
   const exercises = availableExercises();
   if (!exercises.length) {
+    const label = mode === 'c' ? 'C' : 'Python';
     const answer = await vscode.window.showInformationMessage(
-      'SUDO ne trouve aucun exercice dans le dossier ouvert.',
+      `SUDO ne trouve aucun exercice ${label} dans le dossier ouvert.`,
       'Ouvrir le dossier Exercises'
     );
     if (answer) await openExercisesFolder();
@@ -298,13 +328,13 @@ async function chooseExercise(context) {
     exercise
   }));
   const selected = await vscode.window.showQuickPick(choices, {
-    title: 'SUDO · Choisir un exercice',
-    placeHolder: 'Le Markdown et le diagramme s’adapteront à l’exercice choisi'
+    title: 'SUDO : choisir un exercice',
+    placeHolder: "Slectionnez un exercice"
   });
   if (selected) await openExercise(context, selected.exercise);
 }
 
-function executeRaw(command, args, cwd) {
+function executeRaw(command, args, cwd, timeoutMs = 10000) {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
     let stdout = '';
@@ -317,8 +347,8 @@ function executeRaw(command, args, cwd) {
     };
     const timer = setTimeout(() => {
       child.kill();
-      finish({ code: -1, stdout, stderr, error: 'Temps d’exécution dépassé.' });
-    }, 10000);
+      finish({ code: -1, stdout, stderr, error: "Temps d'exécution dépassé." });
+    }, timeoutMs);
     child.stdout.on('data', (data) => { stdout += data.toString(); });
     child.stderr.on('data', (data) => { stderr += data.toString(); });
     child.on('error', (error) => {
@@ -336,7 +366,7 @@ function execute(command, args, cwd) {
   return executeRaw(command, args, cwd).then(({ stdout, stderr, error }) => {
       if (error) return { error };
       try {
-        const lines = stdout.trim().split(/\r?\n/);
+        const lines = stdout.trim().split(/\r\n/);
         return JSON.parse(lines.at(-1));
       } catch {
         return { error: stderr.trim() || stdout.trim() || 'Le moteur de tests n’a produit aucun résultat.' };
@@ -346,14 +376,15 @@ function execute(command, args, cwd) {
 
 async function runCTests(context) {
   const testsFile = path.join(current.directory, current.config.tests);
-  const executable = path.join(path.dirname(current.solution), 'sudo-tests.exe');
+  const executable = path.join(path.dirname(current.solution), process.platform === 'win32' ? 'sudo-tests.exe' : 'sudo-tests');
   const compilation = await executeRaw(
     gccCommand(context),
     ['-std=c11', '-Wall', '-Wextra', current.solution, testsFile, '-o', executable],
-    current.directory
+    current.directory,
+    120000
   );
   if (compilation.error || compilation.code !== 0) {
-    return { error: compilation.error || compilation.stderr.trim() || 'La compilation C a échoué.' };
+    return { error: compilation.error || compilation.stderr.trim() || 'La compilation C a ?chou?.' };
   }
   return execute(executable, [], path.dirname(current.solution));
 }
@@ -363,31 +394,36 @@ async function runTests(context) {
     await chooseExercise(context);
     if (!current) return;
   }
+  const mode = sudoMode();
+  if (current.config.language !== mode) {
+    const label = mode === 'c' ? 'C' : 'Python';
+    const message = `Les tests automatiques ne sont disponibles que pour ${label} (re?u : ${current.config.language}).`;
+    await showPanel(context, { error: message });
+    vscode.window.showInformationMessage(message);
+    return;
+  }
   await vscode.workspace.saveAll(false);
-  statusItem.text = '$(loading~spin) SUDO : tests en cours…';
+  statusItem.text = '$(loading~spin) SUDO : tests en cours...';
   const result = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: 'SUDO : exécution des tests', cancellable: false },
+    { location: vscode.ProgressLocation.Notification, title: 'SUDO : ex?cution des tests', cancellable: false },
     () => {
       if (current.config.language === 'c') return runCTests(context);
-      if (current.config.language === 'python') {
-        const testsFile = path.join(current.directory, current.config.tests);
-        return execute(pythonCommand(context), [testsFile, current.solution], current.directory);
-      }
-      return Promise.resolve({ error: `Langage non pris en charge : ${current.config.language}` });
+      const testsFile = path.join(current.directory, current.config.tests);
+      return execute(pythonCommand(context), [testsFile, current.solution], current.directory);
     }
   );
   await showPanel(context, result);
   if (result && !result.error && result.failed === 0) {
-    statusItem.text = '$(pass-filled) SUDO : exercice réussi';
-    vscode.window.showInformationMessage(`Bravo ! ${result.passed} tests sur ${result.passed} réussis.`);
+    statusItem.text = '$(pass-filled) SUDO : exercice r?ussi';
+    vscode.window.showInformationMessage(`Bravo ! ${result.passed} tests sur ${result.passed} r?ussis.`);
   } else {
-    statusItem.text = '$(error) SUDO : à corriger';
+    statusItem.text = '$(error) SUDO : ? corriger';
   }
 }
 
 async function resetExercise(context) {
   if (!current) return chooseExercise(context);
-  const answer = await vscode.window.showWarningMessage('Remplacer votre solution par le fichier de départ ?', { modal: true }, 'Recommencer');
+  const answer = await vscode.window.showWarningMessage('Remplacer votre solution par le fichier de d?part ?', { modal: true }, 'Recommencer');
   if (answer !== 'Recommencer') return;
   fs.copyFileSync(path.join(current.directory, current.config.starter), current.solution);
   const document = await vscode.workspace.openTextDocument(current.solution);
@@ -408,7 +444,7 @@ async function initialize(context) {
   statusItem.text = `$(list-selection) SUDO : ${exercises.length} exercice${exercises.length > 1 ? 's' : ''}`;
   statusItem.tooltip = 'Choisir un exercice';
   statusItem.show();
-  if (vscode.workspace.getConfiguration('sudo').get('autoOpen', true)) {
+  if (vscode.workspace.getConfiguration('sudo').get('autoOpen', true) && !current) {
     await openExercise(context, exercises[0]);
   }
 }

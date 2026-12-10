@@ -3,6 +3,18 @@
   <Default Extension="json" ContentType="application/json; charset=utf-8" />
   <Default Extension="js" ContentType="application/javascript" />
   <Default Extension="png" ContentType="image/png" />
+  <Default Extension="gif" ContentType="image/gif" />
+  <Default Extension="jpg" ContentType="image/jpeg" />
+  <Default Extension="svg" ContentType="image/svg+xml" />
+  <Default Extension="ico" ContentType="image/x-icon" />
+  <Default Extension="cur" ContentType="image/x-icon" />
+  <Default Extension="mp3" ContentType="audio/mpeg" />
+  <Default Extension="ogg" ContentType="audio/ogg" />
+  <Default Extension="wav" ContentType="audio/wav" />
+  <Default Extension="map" ContentType="application/json" />
+  <Default Extension="zip" ContentType="application/zip" />
+  <Default Extension="hex" ContentType="text/plain" />
+  <Default Extension="sudo-scratch-generated" ContentType="text/plain" />
   <Default Extension="txt" ContentType="text/plain; charset=utf-8" />
   <Default Extension="vsixmanifest" ContentType="text/xml" />
 </Types>

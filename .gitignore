@@ -2,4 +2,6 @@
 *.zip
 /build/downloads
 /build
+/sudo-extension/media/scratch
 sudo.code-workspace
+/build-cache

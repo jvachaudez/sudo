@@ -1,0 +1,11 @@
+SUDO includes a modified build of Scratch GUI 5.3.0, licensed under AGPL-3.0.
+The Scratch GUI license is provided in SCRATCH-LICENSE.txt. Third-party notices
+are provided in THIRD-PARTY-NOTICES.txt.
+
+The corresponding modified source is distributed in Scratch-source.7z next to
+the SUDO VSIX, or in licenses/Scratch-source.7z in the SUDO application.
+The source archive contains the SUDO bridge and the modifications to Scratch.
+Its package-lock.json records the versions and source locations of dependencies.
+
+Upstream source: https://github.com/scratchfoundation/scratch-gui
+Upstream commit: dae2a97a5bb0cd8a7513fafd60f9e7488f2a89a4

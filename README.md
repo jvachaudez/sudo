@@ -1,6 +1,6 @@
 # SUDO
 
-SUDO is a portable educational programming environment based on VSCodium. It includes Python, GCC/MinGW-w64, programming extensions, Mermaid rendering, and an exercise runner for Python and C.
+SUDO is a portable educational programming environment based on VSCodium. It includes Python, programming extensions, Mermaid rendering, and an exercise runner for Python.
 
 The bundled Python packages include NumPy, Matplotlib, pandas, ipykernel, SciPy, SymPy, Pint, openpyxl, pytest, python-control (`control`), Seaborn, scikit-learn, TensorFlow, OpenCV (`opencv-python`), and Segno. TensorFlow significantly increases the download and application size; GPU support on Windows requires additional configuration.
 
@@ -14,8 +14,9 @@ Install the following tools before building SUDO:
 
 1. [Git for Windows](https://git-scm.com/download/win), which provides Git Bash.
 2. [7-Zip](https://www.7-zip.org/).
-3. .NET Framework 4.5 or later, including its `v4.0.30319` C# compiler.
-4. `jq`, available from the [official jq download page](https://jqlang.org/download/). On current Windows systems, it can be installed with:
+3. Info-ZIP `zip` (used to package the SUDO extension). It is often available in Git Bash environments; otherwise install a compatible `zip` command and make sure it is in `PATH`.
+4. .NET Framework 4.5 or later, including its `v4.0.30319` C# compiler.
+5. `jq`, available from the [official jq download page](https://jqlang.org/download/). On current Windows systems, it can be installed with:
 
    ```powershell
    winget install jqlang.jq
@@ -27,6 +28,7 @@ The following commands must be available from Git Bash:
 git --version
 curl --version
 unzip -v
+zip -v
 jq --version
 7z
 ```
@@ -58,54 +60,42 @@ C:\SUDO-Build
 
 The directory containing `build.sh` must also contain `sudo-launcher.cs` and the `assets` and `sudo-extension` directories.
 
-## Building and installing SUDO
+## Building SUDO
 
-Close SUDO and VSCodium before starting the build.
+Close SUDO and VSCodium before starting the build. Open **Git Bash** in the project directory.
 
-Open **Git Bash as Administrator**, navigate to the project directory, and run:
+Build one variant at a time:
 
 ```bash
 chmod +x build.sh
-./build.sh
+
+# Python variant (default)
+./build.sh --python --no-install --cache-dir ./build-cache
+
+# C variant (MinGW-w64 / gcc)
+./build.sh --c --no-install --cache-dir ./build-cache
 ```
 
-The build script:
+Options:
 
-1. removes the previous local `build` and `dist` directories;
-2. downloads VSCodium, Python, GCC/MinGW-w64, and Mermaid;
-3. builds and installs the SUDO extension;
-4. creates `dist/SUDO.zip` and the self-extracting `dist/SUDO-Portable.exe`;
-5. removes the previous `C:\Program Files\SUDO` installation, if present;
-6. installs the new application in `C:\Program Files\SUDO`;
-7. creates or replaces the public desktop shortcut `SUDO.lnk`.
+- `--python` / `--c`: selects the variant (`--python` is the default). The two options are mutually exclusive.
+- `--no-install`: builds `dist/` without installing into `C:\Program Files\SUDO` (recommended, required for `--c`).
+- `--cache-dir DIR`: reuses downloads (VSCodium, Python/MinGW, Mermaid, pip packages, extension VSIX files) to avoid re-downloading.
 
-The shortcut is normally created here:
+Outputs:
 
-```text
-C:\Users\Public\Desktop\SUDO.lnk
-```
+- Python: `dist/SUDO-Python.zip` and `dist/SUDO-Python.exe`
+- C: `dist/SUDO-C.zip` and `dist/SUDO-C.exe`
 
-It launches:
+The build script downloads the required components, builds the SUDO extension in the selected mode, creates the ZIP/self-extracting portable executable, and (for `--python` without `--no-install`) can install to `C:\Program Files\SUDO` and create the public desktop shortcut `C:\Users\Public\Desktop\SUDO.lnk`.
 
-```text
-C:\Program Files\SUDO\Lancer-SUDO.bat
-```
+Run the generated portable `.exe` on a 64-bit Windows computer to use SUDO without installing it. It extracts the application into a temporary directory at each launch and normally removes it after SUDO closes. The generated executable is not code-signed, so Windows may display a security warning.
 
-and uses the following icon:
+### Variant isolation (important)
 
-```text
-C:\Program Files\SUDO\branding\sudo.ico
-```
-
-The shortcut is available to every user of the computer.
-
-To create the application ZIP and portable executable without installing SUDO, run:
-
-```bash
-./build.sh --no-install
-```
-
-Run `dist/SUDO-Portable.exe` on a 64-bit Windows computer to use SUDO without installing it. It extracts the application into a temporary directory at each launch and normally removes it after SUDO closes. Extraction requires free disk space and may take a while. User settings and extensions are still stored in `%LOCALAPPDATA%\SUDO`, and course files remain wherever the student saved them. The portable launcher requires .NET Framework 4.5 or later. The generated executable is not code-signed, so Windows may display a security warning.
+- **SUDO-Python** bundles a portable Python runtime (`tools/python`), pip packages, Python/Jupyter extensions and PET. It does **not** bundle MinGW/gcc and does not set a C compiler in PATH, so it cannot compile C code.
+- **SUDO-C** bundles MinGW-w64 (`tools/mingw64`) and the SUDO C extension (plus Markdown/Mermaid and C/C++ extension when available). It does **not** bundle Python/pip/packages/PET and does not set `SUDO_PYTHON`/Python PATH, so it cannot run the Python exercise toolchain.
+- User data is stored separately per variant: `%LOCALAPPDATA%\SUDO-Python / %LOCALAPPDATA%\SUDO-C-Python` and `%LOCALAPPDATA%\SUDO-C`.
 
 ## Python environment detection
 
@@ -133,8 +123,7 @@ Extract it inside the student's Documents directory, for example:
 Documents\SUDO\Exercises\
 ├── Algorithmique-Python\
 │   └── 01-moyenne\
-└── Algorithmique-C\
-    └── 01-pgcd\
+└── ...
 ```
 
 The `Exercises` directory may contain several course directories. It can be stored anywhere on the computer.
@@ -151,10 +140,10 @@ SUDO displays the selected folder in the Explorer on the left. When an exercise 
 - its starter code opens in the editor, or its existing solution if the student has already started it;
 - its corresponding Markdown statement opens in the right-hand panel;
 - its Mermaid algorithm is rendered in that panel, with black text in flowchart boxes for readability;
-- the associated Python or C tests are loaded;
+- the associated Python tests are loaded;
 - the student's work is saved under `MesSolutions` inside the opened course directory.
 
-Use the **Run tests** button or press `Ctrl+Shift+Enter` to check the solution.
+Use the **Run tests** button or press `Ctrl+Shift+Enter` to check a Python solution.
 
 ## Troubleshooting
 

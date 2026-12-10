@@ -1,7 +1,7 @@
 {
   "name": "sudo-extension",
   "displayName": "SUDO",
-  "description": "Exercices de programmation avec énoncé et tests intégrés.",
+  "description": "Exercices Python/C avec ?nonc? et tests int?gr?s (variante d?finie au build).",
   "version": "0.4.0",
   "publisher": "cours-portable",
   "icon": "media/sudo.png",
@@ -59,7 +59,7 @@
       "editor/title": [
         {
           "command": "sudo.runTests",
-          "when": "resourceExtname == .py || resourceExtname == .c",
+          "when": "resourceExtname == .py",
           "group": "navigation@1"
         }
       ],
@@ -86,7 +86,7 @@
         "command": "sudo.runTests",
         "key": "ctrl+shift+enter",
         "mac": "cmd+shift+enter",
-        "when": "editorLangId == python || editorLangId == c"
+        "when": "editorLangId == python"
       }
     ],
     "configuration": {
@@ -95,23 +95,32 @@
         "sudo.autoOpen": {
           "type": "boolean",
           "default": true,
-          "description": "Ouvrir automatiquement le premier exercice au démarrage ou à l’ouverture d’un dossier d’exercices."
+          "description": "Ouvrir automatiquement le premier exercice au démarrage ou à l'ouverture d'un dossier d'exercices."
         },
         "sudo.pythonPath": {
           "type": "string",
           "default": "",
-          "description": "Chemin optionnel de l’interpréteur Python."
+          "description": "Chemin optionnel de l'interpréteur Python."
+        },
+        "sudo.mode": {
+          "type": "string",
+          "enum": [
+            "python",
+            "c"
+          ],
+          "default": "python",
+          "description": "Mode d'exercices actif (d?fini par la variante SUDO)."
         },
         "sudo.gccPath": {
           "type": "string",
           "default": "",
-          "description": "Chemin optionnel du compilateur GCC."
+          "description": "Chemin optionnel du compilateur GCC (variante C)."
         }
       }
     }
   },
   "scripts": {
     "package": "bash scripts/package-vsix.sh",
-    "test": "node --test tests\\exercise-startup.test.js"
+    "test": "node --test"
   }
 }
